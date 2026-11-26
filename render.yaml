@@ -1,7 +1,7 @@
 services:
   - type: web
     name: store-api
-    env: node
+    runtime: node
     region: frankfurt
     plan: free
     autoDeploy: true
@@ -13,9 +13,6 @@ services:
         value: production
 
       - key: DATABASE_URL
-        sync: false
-
-      - key: JWT_SECRET
         sync: false
 
       - key: SESSION_SECRET
@@ -38,9 +35,3 @@ services:
 
       - key: STRIPE_CURRENCY
         value: gbp
-
-      - key: SWAGGER_ENABLED
-        value: "true"
-
-      - key: SESSION_TTL_MS
-        value: "604800000"

@@ -1,17 +1,16 @@
-//client\src\components\ProductsGrid.jsx
-import React from 'react';
-import ProductCard from './ProductCard';
-import styles from './ProductsGrid.module.css';
+import React from "react";
+import ProductCard from "./ProductCard";
+import styles from "./ProductsGrid.module.css";
 
-// props:
-// - products: normalized array [{ id, name, price, image, ... }]
-// - categoryOf: function(product) => { label, href } | null
-export default function ProductsGrid({ products, categoryOf }) {
+const ProductsGrid = ({ products, categories }) => {
   return (
     <div className={styles.grid}>
-      {products.map((p) => (
-        <ProductCard key={p.id} product={p} category={categoryOf ? categoryOf(p) : null} />
-      ))}
+      {products.map((product) => {
+        const category = categories.find((item) => item.id === product.category_id);
+        return <ProductCard key={product.id} product={product} category={category} />;
+      })}
     </div>
   );
-}
+};
+
+export default ProductsGrid;

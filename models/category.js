@@ -1,76 +1,53 @@
-// models/category.js
-const pool = require('../db/index');
+const pool = require("../db");
 
-/*
-  Get all categories
-  @returns {Promise<Array<{id:number,name:string}>>}
-*/
-async function getAll() {
-  const res = await pool.query(
-    'SELECT id, name FROM categories ORDER BY name ASC'
+// All categories sorted by name;
+const getAll = async () => {
+  const result = await pool.query("SELECT id, name FROM categories ORDER BY name");
+  return result.rows;
+};
+
+// Admin: one category by id, or null;
+const getById = async (id) => {
+  const result = await pool.query("SELECT id, name FROM categories WHERE id = $1", [id]);
+  return result.rows[0] || null;
+};
+
+// Admin: adds a category;
+const create = async (name) => {
+  const result = await pool.query("INSERT INTO categories (name) VALUES ($1) RETURNING id, name", [
+    name,
+  ]);
+  return result.rows[0];
+};
+
+// Admin: renames a category, or null if not found;
+const update = async (id, name) => {
+  const result = await pool.query(
+    "UPDATE categories SET name = $1 WHERE id = $2 RETURNING id, name",
+    [name, id]
   );
-  return res.rows;
-}
+  return result.rows[0] || null;
+};
 
-/*
-  Get a single category by id
-  @param {number} id
-  @returns {Promise<{id:number,name:string}|null>}
-*/
-async function getById(id) {
-  const res = await pool.query(
-    'SELECT id, name FROM categories WHERE id = $1',
-    [id]
-  );
-  return res.rows[0] || null;
-}
+// Admin: how many products are in this category;
+const countProducts = async (id) => {
+  const result = await pool.query("SELECT COUNT(*) AS count FROM products WHERE category_id = $1", [
+    id,
+  ]);
+  return Number(result.rows[0].count);
+};
 
-/*
-  Create a new category
-  @param {{name:string}} payload
-  @returns {Promise<{id:number,name:string}>}
-*/
-async function create(payload) {
-  const { name } = payload;
-  const res = await pool.query(
-    'INSERT INTO categories (name) VALUES ($1) RETURNING id, name',
-    [name]
-  );
-  return res.rows[0];
-}
-
-/*
-  Update category by id
-  @param {number} id
-  @param {{name?: string}} payload
-  @returns {Promise<{id:number,name:string}|null>}
-*/
-async function update(id, payload) {
-  const { name } = payload;
-  const res = await pool.query(
-    `UPDATE categories
-     SET name = COALESCE($1, name)
-     WHERE id = $2
-     RETURNING id, name`,
-    [name ?? null, id]
-  );
-  return res.rows[0] || null;
-}
-
-/*
-  Remove category by id
-  @param {number} id
-  @returns {Promise<boolean>} true if a row was deleted
-*/
-async function remove(id) {
-  const res = await pool.query('DELETE FROM categories WHERE id = $1', [id]);
-  return res.rowCount > 0;
-}
+// Admin: deletes a category, true if it was deleted;
+const remove = async (id) => {
+  const result = await pool.query("DELETE FROM categories WHERE id = $1", [id]);
+  return result.rowCount > 0;
+};
 
 module.exports = {
   getAll,
   getById,
   create,
   update,
+  countProducts,
   remove,
 };

@@ -1,30 +1,37 @@
-//client/src/components/ui/Alert.jsx
-// Reusable alert box.
-// Props:
-//  - variant?: 'info' | 'success' | 'warning' | 'error' (default 'info')
-//  - title?: string
-//  - children: ReactNode
-import React from 'react';
-import styles from './Alert.module.css';
+import React, { useState } from "react";
+import { SERVER_ERROR_MESSAGE } from "../../api";
+import styles from "./Alert.module.css";
 
-function cx(...cls) {
-  return cls.filter(Boolean).join(' ');
-}
+const Alert = ({ variant = "info", children, onClose }) => {
+  const [isClosed, setIsClosed] = useState(false);
 
-export default function Alert({ variant = 'info', title, children, ...rest }) {
-  // Give assistive tech meaningful roles
-  const role = variant === 'error' || variant === 'warning' ? 'alert' : 'status';
-  const ariaLive = variant === 'error' ? 'assertive' : 'polite';
+  if (isClosed || children === SERVER_ERROR_MESSAGE) {
+    return null;
+  }
+
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+    } else {
+      setIsClosed(true);
+    }
+  };
+
+  const role = variant === "error" ? "alert" : "status";
 
   return (
-    <div
-      className={cx(styles.alert, styles[variant])}
-      role={role}
-      aria-live={ariaLive}
-      {...rest}
-    >
-      {title ? <span className={styles.title}>{title}</span> : null}
+    <div className={`${styles.alert} ${styles[variant]}`} role={role}>
       <span>{children}</span>
+      <button
+        type="button"
+        className={styles.closeButton}
+        onClick={handleClose}
+        aria-label="Close message"
+      >
+        ×
+      </button>
     </div>
   );
-}
+};
+
+export default Alert;

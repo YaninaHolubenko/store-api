@@ -1,0 +1,15 @@
+.wrapper {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px 24px 0;
+}
+
+@media (max-width: 640px) {
+  .wrapper {
+    padding: 16px 16px 0;
+  }
+}
+
+.serverAlert {
+  align-items: center;
+}

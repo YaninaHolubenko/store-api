@@ -1,59 +1,44 @@
-// client\src\components\ProductCard.jsx
-import React from 'react';
-import { Link } from 'react-router-dom';
-import SafeImage from './SafeImage';
-import styles from './ProductCard.module.css';
+import React from "react";
+import { Link } from "react-router-dom";
+import ProductImage from "./ProductImage";
+import Button from "./ui/Button";
+import { formatCategoryName, formatPrice } from "../utils/format";
+import styles from "./ProductCard.module.css";
 
-export default function ProductCard({ product, category }) {
-  const img = product.image_url || product.image || '';
-
-  const priceNumber =
-    typeof product.price === 'number' ? product.price : Number(product.price || 0);
-  const price =
-    Number.isFinite(priceNumber)
-      ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'GBP' }).format(priceNumber)
-      : '';
-
+const ProductCard = ({ product, category }) => {
   return (
     <div className={styles.card}>
-      <div className={styles.imgWrap}>
-        <SafeImage
-          src={img}
-          alt={product.name}
-          className={styles.img}
-          loading="lazy"            
-          decoding="async"          
-          width={600}               
-          height={400}              
-          referrerPolicy="no-referrer"
-          fallback={
-            'data:image/svg+xml;utf8,' +
-            encodeURIComponent(
-              `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">
-                 <rect width="100%" height="100%" fill="#f7f7f7"/>
-               </svg>`
-            )
-          }
-        />
+      <div className={styles.imageWrapper}>
+        <ProductImage src={product.image_url} alt={product.name} className={styles.image} />
       </div>
 
       <div className={styles.body}>
         <div className={styles.name}>{product.name}</div>
 
         <div className={styles.category}>
-          {category ? (
-            <Link to={category.href} className={styles.link}>
-              {category.label}
+          {category && (
+            <Link to={`/?category=${category.id}`} className={styles.categoryLink}>
+              {formatCategoryName(category.name)}
             </Link>
-          ) : null}
+          )}
         </div>
 
-        <div className={styles.price}>{price}</div>
+        <p className={styles.description}>{product.description}</p>
+        <div className={styles.priceRow}>
+          <span className={styles.price}>{formatPrice(product.price)}</span>
+          {product.stock > 0 ? (
+            <span className={styles.stockOk}>In stock: {product.stock}</span>
+          ) : (
+            <span className={styles.stockOut}>Out of stock</span>
+          )}
+        </div>
 
-        <Link className={styles.btn} to={`/product/${product.id}`}>
+        <Button to={`/product/${product.id}`} className={styles.detailsButton}>
           Details
-        </Link>
+        </Button>
       </div>
     </div>
   );
-}
+};
+
+export default ProductCard;

@@ -1,21 +1,33 @@
-/* client\src\components\CategoriesList.module.css */
 .wrapper {
-  border-right: 1px solid #eee;
+  border-right: 1px solid #e5e7eb;
   padding-right: 12px;
 }
 
 .toggle {
   display: none;
+  box-sizing: border-box;
   width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  border: 1px solid #ccc;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
   border-radius: 8px;
   background: #fff;
-  margin-bottom: 8px;
+  color: #111;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
 }
 
-.chev { float: right; }
+.arrow {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.arrowOpen {
+  transform: rotate(180deg);
+}
 
 .list {
   display: grid;
@@ -26,7 +38,7 @@
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid #ccc;
+  border: 1px solid #d1d5db;
   background: #fff;
   color: #111;
   cursor: pointer;
@@ -52,8 +64,18 @@
     padding-right: 0;
   }
 
-  .toggle { display: block; }
+  .toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
 
-  .list { display: none; margin-bottom: 12px; }
-  .listOpen { display: grid; }
+  .list {
+    display: none;
+    margin-bottom: 12px;
+  }
+
+  .listOpen {
+    display: grid;
+  }
 }

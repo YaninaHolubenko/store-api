@@ -1,112 +1,79 @@
-// models/product.js
+const pool = require("../db");
 
-const pool = require('../db/index');
+// Columns we return for a product (used in every query below);
+const PRODUCT_COLUMNS = "id, name, description, price, stock, image_url, category_id";
 
-// Data access methods for products
-async function getAll() {
-  const res = await pool.query(
-    `SELECT id, name, description, price, stock, image_url, category_id
-     FROM products
-     ORDER BY id DESC`
-  );
-  return res.rows;
-}
+// All products, newest first;
+const getAll = async () => {
+  const result = await pool.query(`SELECT ${PRODUCT_COLUMNS} FROM products ORDER BY id DESC`);
+  return result.rows;
+};
 
-async function getById(id) {
-  const res = await pool.query(
-    `SELECT id, name, description, price, stock, image_url, category_id
-     FROM products
-     WHERE id = $1`,
-    [id]
-  );
-  return res.rows[0] || null;
-}
-
-// Get all products by category id
-async function getAllByCategory(categoryId) {
-  const res = await pool.query(
-    `SELECT id, name, description, price, stock, image_url, category_id
-     FROM products
-     WHERE category_id = $1
-     ORDER BY id DESC`,
+// Products of one category, newest first;
+const getAllByCategory = async (categoryId) => {
+  const result = await pool.query(
+    `SELECT ${PRODUCT_COLUMNS} FROM products WHERE category_id = $1 ORDER BY id DESC`,
     [categoryId]
   );
-  return res.rows;
-}
+  return result.rows;
+};
 
-async function create(payload) {
-  const {
-    name,
-    description,
-    price,
-    stock,
-    image_url,
-    categoryId // optional
-  } = payload;
+// One product by id, or null;
+const getById = async (id) => {
+  const result = await pool.query(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = $1`, [id]);
+  return result.rows[0] || null;
+};
 
-  const res = await pool.query(
+// Admin: adds a product; empty image or category is saved as null;
+const create = async ({ name, description, price, stock, image_url, categoryId }) => {
+  const result = await pool.query(
     `INSERT INTO products (name, description, price, stock, image_url, category_id)
      VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, name, description, price, stock, image_url, category_id`,
-    [
-      name,
-      description ?? null,
-      price,
-      stock,
-      image_url ?? null,
-      categoryId ?? null
-    ]
+     RETURNING ${PRODUCT_COLUMNS}`,
+    [name, description, price, stock, image_url || null, categoryId || null]
   );
-  return res.rows[0];
-}
+  return result.rows[0];
+};
 
-async function update(id, payload) {
-  const {
-    name,
-    description,
-    price,
-    stock,
-    image_url,
-    categoryId // optional
-  } = payload;
-
-  const res = await pool.query(
-    `UPDATE products
-     SET
-       name = COALESCE($1, name),
-       description = COALESCE($2, description),
-       price = COALESCE($3, price),
-       stock = COALESCE($4, stock),
-       image_url = COALESCE($5, image_url),
-       category_id = COALESCE($6, category_id)
-     WHERE id = $7
-     RETURNING id, name, description, price, stock, image_url, category_id`,
-    [
-      name ?? null,
-      description ?? null,
-      price ?? null,
-      stock ?? null,
-      image_url ?? null,
-      categoryId ?? null,
-      id
-    ]
-  );
-  return res.rows[0] || null;
-}
-
-async function remove(id) {
+// Admin: changes a product, or null if not found;
+const update = async (id, { name, description, price, stock, image_url, categoryId }) => {
   const result = await pool.query(
-    'DELETE FROM products WHERE id = $1 RETURNING *',
-    [id]
+    `UPDATE products
+     SET name = $1,
+         description = $2,
+         price = $3,
+         stock = $4,
+         image_url = $5,
+         category_id = $6
+     WHERE id = $7
+     RETURNING ${PRODUCT_COLUMNS}`,
+    [name, description, price, stock, image_url || null, categoryId || null, id]
   );
   return result.rows[0] || null;
-}
+};
+
+// Admin: in how many orders this product is (to block deleting);
+const countOrders = async (id) => {
+  const result = await pool.query(
+    "SELECT COUNT(DISTINCT order_id) AS count FROM order_items WHERE product_id = $1",
+    [id]
+  );
+  return Number(result.rows[0].count);
+};
+
+// Admin: removes the product from all carts, then deletes it; true if deleted;
+const remove = async (id) => {
+  await pool.query("DELETE FROM cart_items WHERE product_id = $1", [id]);
+  const result = await pool.query("DELETE FROM products WHERE id = $1", [id]);
+  return result.rowCount > 0;
+};
 
 module.exports = {
   getAll,
-  getById,
   getAllByCategory,
+  getById,
   create,
   update,
-  remove
+  countOrders,
+  remove,
 };

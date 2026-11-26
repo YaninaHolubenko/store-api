@@ -1,33 +1,24 @@
-// validators/order.js
-const { param, body } = require('express-validator');
+const { body, param } = require("express-validator");
 
-// Allowed order statuses
-const VALID_STATUSES = ['pending', 'shipped', 'delivered', 'cancelled'];
+const ORDER_STATUSES = ["pending", "paid", "shipped", "delivered", "cancelled"];
 
-/*
-  Validate :id path parameter (positive integer)
-*/
-const idParamRule = [
-  param('id')
-    .exists().withMessage('order id is required')
-    .bail()
-    .isInt({ min: 1 }).withMessage('order id must be a positive integer'),
+const orderIdRule = [
+  param("id").isInt({ min: 1 }).withMessage("Order id must be a positive number").toInt(),
 ];
 
-/*
-  Validate body for PATCH /orders/:id
-*/
 const updateStatusRules = [
-  ...idParamRule,
-  body('status')
-    .exists().withMessage('status is required')
-    .bail()
-    .isString().withMessage('status must be a string')
-    .bail()
-    .isIn(VALID_STATUSES).withMessage(`status must be one of: ${VALID_STATUSES.join(', ')}`),
+  ...orderIdRule,
+  body("status")
+    .isIn(ORDER_STATUSES)
+    .withMessage(`Status must be one of: ${ORDER_STATUSES.join(", ")}`),
+];
+
+const completeOrderRules = [
+  body("paymentIntentId").notEmpty().withMessage("paymentIntentId is required"),
 ];
 
 module.exports = {
-  idParamRule,
+  orderIdRule,
   updateStatusRules,
+  completeOrderRules,
 };

@@ -1,47 +1,58 @@
-//client\src\components\QuantitySelector.jsx
-import React from 'react';
-import styles from './QuantitySelector.module.css';
+import React from "react";
+import styles from "./QuantitySelector.module.css";
 
-export default function QuantitySelector({
-  value,
-  min = 1,
-  max = 99,
-  onChange,
-  disabled = false,
-}) {
-  // Clamp helper
-  const clamp = (v) => Math.max(min, Math.min(max, v));
-
-  const dec = () => {
-    if (disabled) return;
-    const next = clamp((Number(value) || min) - 1);
-    onChange(next);
+const QuantitySelector = ({ value, max, onChange, disabled = false }) => {
+  const handleDecrease = () => {
+    if (value > 1) {
+      onChange(value - 1);
+    }
   };
 
-  const inc = () => {
-    if (disabled) return;
-    const next = clamp((Number(value) || min) + 1);
-    onChange(next);
+  const handleIncrease = () => {
+    if (value < max) {
+      onChange(value + 1);
+    }
   };
 
-  const onInput = (e) => {
-    const v = Math.floor(Number(e.target.value) || min);
-    onChange(clamp(v));
+  const handleChange = (event) => {
+    const newValue = parseInt(event.target.value, 10);
+    if (newValue >= 1 && newValue <= max) {
+      onChange(newValue);
+    }
   };
 
   return (
-    <div className={styles.row} aria-label="Quantity selector">
-      <button type="button" className={styles.btn} onClick={dec} disabled={disabled || value <= min}>−</button>
+    <div className={styles.quantitySelector}>
+      <button
+        type="button"
+        className={styles.button}
+        onClick={handleDecrease}
+        disabled={disabled || value <= 1}
+        aria-label="Decrease quantity"
+      >
+        -
+      </button>
       <input
         type="number"
         className={styles.input}
-        min={min}
+        min={1}
         max={max}
         value={value}
-        onChange={onInput}
+        onChange={handleChange}
         disabled={disabled}
+        aria-label="Quantity"
       />
-      <button type="button" className={styles.btn} onClick={inc} disabled={disabled || value >= max}>+</button>
+      <button
+        type="button"
+        className={styles.button}
+        onClick={handleIncrease}
+        disabled={disabled || value >= max}
+        aria-label="Increase quantity"
+      >
+        +
+      </button>
     </div>
   );
-}
+};
+
+export default QuantitySelector;

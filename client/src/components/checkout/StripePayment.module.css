@@ -1,0 +1,9 @@
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.hint {
+  color: #9ca3af;
+  font-size: 0.9rem;
+}

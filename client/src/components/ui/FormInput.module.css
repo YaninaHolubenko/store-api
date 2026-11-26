@@ -1,0 +1,69 @@
+.field {
+  display: block;
+  width: 100%;
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #444;
+}
+
+.inputWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.input {
+  width: 100%;
+  height: 44px;
+  padding: 0 44px 0 12px;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #111;
+  font-size: 16px;
+}
+
+.input:disabled {
+  background: #f7f7f7;
+  color: #9b9b9b;
+}
+
+.inputError {
+  border-color: #d92d20;
+}
+
+.eyeButton {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.error,
+.helper {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.error {
+  color: #d92d20;
+}
+
+.helper {
+  color: #6b7280;
+}

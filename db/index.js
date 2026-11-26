@@ -1,34 +1,22 @@
-// db/index.js
-require('dotenv').config();
-const { Pool } = require('pg');
+require("dotenv").config();
+const { Pool } = require("pg");
 
-// Prefer a single DATABASE_URL when available; fall back to discrete PG_* vars
-const {
-  DATABASE_URL,
-  PG_USER,
-  PG_HOST,
-  PG_DATABASE,
-  PG_PASSWORD,
-  PG_PORT,
-  NODE_ENV,
-} = process.env;
+const isProduction = process.env.NODE_ENV === "production";
 
-const IS_PROD = NODE_ENV === 'production';
+/* Pool - a set of ready database connections;
+On Render: one DATABASE_URL from Neon, on localhost: separate PG_ variables from .env; */
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      // Neon stores our database for the live site and needs an SSL connection;
+      ssl: isProduction ? { rejectUnauthorized: false } : undefined,
+    })
+  : new Pool({
+      user: process.env.PG_USER,
+      host: process.env.PG_HOST,
+      database: process.env.PG_DATABASE,
+      password: process.env.PG_PASSWORD,
+      port: Number(process.env.PG_PORT),
+    });
 
-const pool = new Pool(
-  DATABASE_URL
-    ? {
-        connectionString: DATABASE_URL,
-        // Many managed Postgres providers require SSL in production
-        ssl: IS_PROD ? { rejectUnauthorized: false } : false,
-      }
-    : {
-        user: PG_USER,
-        host: PG_HOST,
-        database: PG_DATABASE,
-        password: PG_PASSWORD,
-        port: PG_PORT ? Number(PG_PORT) : undefined,
-      }
-);
-
-module.exports = pool; // Export the pool to use it in other files
+module.exports = pool;

@@ -1,18 +1,6 @@
-/* client/src/pages/Checkout.module.css */
-.header {
-  margin: 12px 0;
-}
-
-.title {
-  margin: 12px 0 20px;
-}
-
-.loading {
-  padding: 16px 0;
-}
-
 .empty {
-  margin-top: 12px;
+  padding: 8px 0;
+  color: #6b7280;
 }
 
 .grid {
@@ -21,12 +9,13 @@
   gap: 16px;
 }
 
-.paymentCol {
-  display: grid;
-  gap: 12px;
+.paymentCard {
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
 }
 
-/* Simple responsive split for larger screens */
 @media (min-width: 900px) {
   .grid {
     grid-template-columns: 1.1fr 0.9fr;

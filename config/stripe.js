@@ -1,27 +1,12 @@
-// config/stripe.js
-// Initialize Stripe server SDK once and reuse.
-// Requires STRIPE_SECRET_KEY in environment variables.
+const Stripe = require("stripe");
 
 let stripe = null;
 
-/**
- * Get a singleton Stripe instance.
- * Throws a clear error if STRIPE_SECRET_KEY is not configured.
- */
-function getStripe() {
-  if (stripe) return stripe;
-
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) {
-    throw new Error('Stripe secret key is not configured. Set STRIPE_SECRET_KEY in your environment.');
+const getStripe = () => {
+  if (!stripe) {
+    stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
   }
-
-  // eslint-disable-next-line global-require
-  const Stripe = require('stripe');
-  stripe = new Stripe(key, {
-    apiVersion: '2024-06-20', // lock API version for stability
-  });
   return stripe;
-}
+};
 
-module.exports = { getStripe };
+module.exports = getStripe;

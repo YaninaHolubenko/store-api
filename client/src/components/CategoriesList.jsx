@@ -1,70 +1,60 @@
-//client\src\components\CategoriesList.jsx
-import React, { useState, useEffect } from 'react';
-import styles from './CategoriesList.module.css';
+import React, { useState, useEffect } from "react";
+import { ReactComponent as ChevronIcon } from "../assets/chevron-down.svg";
+import { formatCategoryName } from "../utils/format";
+import styles from "./CategoriesList.module.css";
 
-function toTitle(s) {
-  if (!s) return '';
-  return String(s).charAt(0).toUpperCase() + String(s).slice(1);
-}
+const CategoriesList = ({ categories = [], selectedId, onSelect }) => {
+  const [isOpen, setIsOpen] = useState(false);
 
-/**
- * props:
- *  - categories: [{id,name,displayName}]
- *  - selectedId: number|null
- *  - onSelect(id|null)
- *  - title?: string
- */
-export default function CategoriesList({ categories = [], selectedId, onSelect, title = 'Categories' }) {
-  // on mobile we can collapse/expand the list
-  const [open, setOpen] = useState(false);
-
-  // if user selects from URL on desktop, keep open state sane on resize
   useEffect(() => {
-    // close menu automatically when category changed (mobile UX)
-    setOpen(false);
+    setIsOpen(false);
   }, [selectedId]);
 
+  const selectedCategory = categories.find((category) => category.id === selectedId);
+  let toggleText = "All";
+  if (selectedCategory) {
+    toggleText = formatCategoryName(selectedCategory.name);
+  }
+
   return (
-    <aside className={styles.wrapper}>
-      {/* Mobile toggle */}
+    <div className={styles.wrapper}>
       <button
         type="button"
         className={styles.toggle}
-        onClick={() => setOpen(v => !v)}
-        aria-expanded={open ? 'true' : 'false'}
-        aria-controls="cat-list"
+        onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+        aria-label="Choose category"
+        aria-expanded={isOpen}
+        aria-controls="categories-list"
       >
-        {title}
-        <span className={styles.chev} aria-hidden>▾</span>
+        {toggleText}
+        <ChevronIcon
+          className={`${styles.arrow} ${isOpen ? styles.arrowOpen : ""}`}
+          aria-hidden="true"
+        />
       </button>
 
-      {/* Desktop list + mobile dropdown */}
-      <div id="cat-list" className={`${styles.list} ${open ? styles.listOpen : ''}`}>
+      <div id="categories-list" className={`${styles.list} ${isOpen ? styles.listOpen : ""}`}>
         <button
           type="button"
           onClick={() => onSelect(null)}
-          className={`${styles.item} ${selectedId === null ? styles.active : ''}`}
-          title="All"
+          className={`${styles.item} ${selectedId === null ? styles.active : ""}`}
         >
           All
         </button>
 
-        {categories.map((c) => {
-          const active = Number(selectedId) === Number(c.id);
-          const label = c.displayName || toTitle(c.name || '');
-          return (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onSelect(Number(c.id))}
-              className={`${styles.item} ${active ? styles.active : ''}`}
-              title={c.name}
-            >
-              {label}
-            </button>
-          );
-        })}
+        {categories.map((category) => (
+          <button
+            key={category.id}
+            type="button"
+            onClick={() => onSelect(category.id)}
+            className={`${styles.item} ${selectedId === category.id ? styles.active : ""}`}
+          >
+            {formatCategoryName(category.name)}
+          </button>
+        ))}
       </div>
-    </aside>
+    </div>
   );
-}
+};
+
+export default CategoriesList;

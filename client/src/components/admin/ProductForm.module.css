@@ -1,0 +1,73 @@
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: #374151;
+  font-size: 0.95rem;
+}
+
+.input,
+.textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 16px;
+}
+
+.textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+/* Same error style as FormInput */
+.inputError {
+  border-color: #d92d20;
+}
+
+.error {
+  color: #d92d20;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.preview {
+  display: block;
+  width: 160px;
+  height: 160px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #f7f7f7;
+}
+
+.twoColumns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .twoColumns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.select {
+  display: block;
+  width: 100%;
+}

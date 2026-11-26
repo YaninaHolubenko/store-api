@@ -1,4 +1,4 @@
-exports.up = async function up(knex) {
+exports.up = async (knex) => {
   await knex.schema.raw(`
     CREATE TABLE IF NOT EXISTS products (
       id SERIAL PRIMARY KEY,
@@ -12,6 +12,6 @@ exports.up = async function up(knex) {
   `);
 };
 
-exports.down = async function down(knex) {
-  await knex.schema.raw('DROP TABLE IF EXISTS products');
+exports.down = async (knex) => {
+  await knex.schema.raw("DROP TABLE IF EXISTS products");
 };

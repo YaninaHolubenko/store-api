@@ -1,118 +1,95 @@
-// controllers/authController.js
-const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
-const User = require('../models/user');
+const bcrypt = require("bcrypt");
+const passport = require("passport");
+const User = require("../models/user");
 
-/**
- * Register a new user and auto-login via Passport session.
- * Returns a session cookie (server-side) and also a JWT (transitional).
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} [next]
- */
-async function register(req, res, next) {
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+const SALT_ROUNDS = Number(process.env.BCRYPT_SALT_ROUNDS) || 10;
+
+// User data without the password hash;
+const toPublicUser = (user) => ({
+  id: user.id,
+  username: user.username,
+  email: user.email,
+  role: user.role,
+});
+
+const register = async (req, res, next) => {
   try {
     const { username, email, password } = req.body;
 
-    // Basic presence validation
-    if (!username || !email || !password) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    // Ensure username/email are unique
     const existingUser = await User.findByUsernameOrEmail(username, email);
+    if (existingUser && existingUser.username === username) {
+      return res.status(409).json({ error: `Username "${username}" is already taken` });
+    }
     if (existingUser) {
-      return res.status(400).json({ error: 'Username or email taken' });
+      return res.status(409).json({ error: `Email "${email}" is already taken` });
     }
 
-    // Hash password (salt rounds from env)
-    const passwordHash = await bcrypt.hash(password, Number(process.env.BCRYPT_SALT_ROUNDS));
-
-    // Persist new user
+    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const newUser = await User.create({ username, email, passwordHash });
 
-    // Build safe user payload for responses/sessions
-    const safeUser = { id: newUser.id, username: newUser.username, email: newUser.email, role: newUser.role };
-
-    // Issue JWT (transitional, while client migrates to session-only)
-    const token = jwt.sign(
-      { id: newUser.id, email: newUser.email, role: newUser.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '2h' } // was '1h'
-    );
-
-    // If Passport is mounted, create a server-side session immediately
-    if (typeof req.login === 'function') {
-      req.login(safeUser, (err) => {
-        if (err) {
-          if (next) return next(err);
-          return res.status(500).json({ error: 'Server error' });
-        }
-        return res.status(201).json({ user: safeUser, token });
-      });
-      return;
-    }
-
-    // Fallback (if passport not mounted)
-    return res.status(201).json({ user: safeUser, token });
+    req.login(newUser, (error) => {
+      if (error) {
+        return next(error);
+      }
+      res.status(201).json({ user: toPublicUser(newUser) });
+    });
   } catch (error) {
-    console.error(error);
-    if (error && error.code === '23505') {
-      return res.status(409).json({ error: 'Username or email taken' });
-    }
-    return res.status(500).json({ error: 'Server error' });
+    next(error);
   }
-}
+};
 
-/**
- * Legacy JWT login (kept for backward compatibility).
- * Note: The /auth/login route now uses Passport Local to create a session.
- * This handler remains for any places still calling it directly.
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- */
-async function login(req, res) {
-  try {
-    const { username, password } = req.body;
-
-    // Validate presence
-    if (!username || !password) {
-      return res.status(401).json({ error: 'Missing credentials' });
+const login = (req, res, next) => {
+  passport.authenticate("local", (error, user, info) => {
+    if (error) {
+      return next(error);
     }
 
-    // Retrieve by username OR email (identifier used twice intentionally)
-    const user = await User.findByUsernameOrEmail(username, username);
     if (!user) {
-      return res.status(403).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: info.message });
     }
 
-    // Select the correct hash column (supporting common names)
-    const hash = user.password_hash || user.password_digest || user.password;
-    if (!hash) {
-      return res.status(403).json({ error: 'Invalid credentials' });
+    req.login(user, (loginError) => {
+      if (loginError) {
+        return next(loginError);
+      }
+      res.json({ user: toPublicUser(user) });
+    });
+  })(req, res, next);
+};
+
+const logout = (req, res, next) => {
+  req.logout((error) => {
+    if (error) {
+      return next(error);
     }
+    req.session.destroy(() => {
+      res.json({ message: "Logged out" });
+    });
+  });
+};
 
-    // Compare password
-    const isMatch = await bcrypt.compare(password, hash);
-    if (!isMatch) {
-      return res.status(403).json({ error: 'Invalid credentials' });
-    }
-
-    // Issue JWT (legacy)
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '2h' } // was '1h'
-    );
-
-    return res.json({ token });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ error: 'Server error' });
+const getSession = (req, res) => {
+  if (!req.isAuthenticated()) {
+    return res.json({ user: null });
   }
-}
+  res.json({ user: toPublicUser(req.user) });
+};
+
+const googleLogin = passport.authenticate("google", { scope: ["profile", "email"] });
+
+const googleCallback = [
+  passport.authenticate("google", { failureRedirect: `${CLIENT_URL}/login` }),
+  (req, res) => {
+    res.redirect(CLIENT_URL);
+  },
+];
 
 module.exports = {
   register,
-  login
+  login,
+  logout,
+  getSession,
+  googleLogin,
+  googleCallback,
 };

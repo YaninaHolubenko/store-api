@@ -1,431 +1,325 @@
-// client/src/pages/admin/AdminProducts.jsx
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { Navigate } from 'react-router-dom';
-import Container from '../../components/Container';
-import { useAuth } from '../../contexts/AuthContext';
-import styles from './AdminProducts.module.css';
-import SafeImage from '../../components/SafeImage';
+import React, { useEffect, useState } from "react";
+import {
+  createProduct,
+  deleteProduct,
+  getCategories,
+  getProductOrdersCount,
+  getProducts,
+  updateProduct,
+} from "../../api";
+import ProductForm from "../../components/admin/ProductForm";
+import Container from "../../components/Container";
+import BackLink from "../../components/BackLink";
+import ProductImage from "../../components/ProductImage";
+import Button from "../../components/ui/Button";
+import Alert from "../../components/ui/Alert";
+import Loader from "../../components/ui/Loader";
+import SearchInput from "../../components/ui/SearchInput";
+import { useCart } from "../../contexts/CartContext";
+import { formatCategoryName, formatPrice } from "../../utils/format";
+import styles from "./AdminProducts.module.css";
 
-// Safe env
-const API_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) ||
-  process.env.REACT_APP_API_URL ||
-  'http://localhost:3000';
-
-// Helpers 
-function money(v, currency = 'GBP') {
-  const n = typeof v === 'number' ? v : Number(v || 0);
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(n);
-}
-function AuthAwareError({ message }) {
-  const m = String(message || '');
-  const auth = /token|unauth|forbidden|401|403/i.test(m);
-  if (!auth) return <div className={styles.error}>{m}</div>;
-  return (
-    <div className={styles.error}>
-      Your session seems to have expired. Please sign in again.
-    </div>
-  );
-}
-
-// Try to read transitional JWT token from common places (if present). 
-function getClientToken() {
-  try {
-    if (typeof window !== 'undefined') {
-      if (window.__token) return window.__token;
-      if (window.__authToken) return window.__authToken;
-    }
-    if (typeof localStorage !== 'undefined') {
-      return (
-        localStorage.getItem('token') ||
-        localStorage.getItem('authToken') ||
-        localStorage.getItem('jwt')
-      );
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      return (
-        sessionStorage.getItem('token') ||
-        sessionStorage.getItem('authToken') ||
-        sessionStorage.getItem('jwt')
-      );
-    }
-  } catch {}
-  return null;
-}
-
-//Build headers with optional Bearer token (cookie-first, token as fallback). 
-function authHeaders(extra = {}) {
-  const t = getClientToken();
-  return t ? { ...extra, Authorization: `Bearer ${t}` } : extra;
-}
-
-function ProductForm({ initial, categories, onCancel, onSubmit, submitting }) {
-  const [form, setForm] = useState(() => ({
-    name: initial?.name || '',
-    description: initial?.description || '',
-    price: initial?.price ?? 0,
-    stock: initial?.stock ?? 0,
-    image_url: initial?.image_url || '',
-    categoryId: initial?.category_id ?? null,
-  }));
-  const [err, setErr] = useState('');
-
-  function change(k, v) {
-    setForm((f) => ({ ...f, [k]: v }));
-  }
-
-  function handleSubmit(e) {
-    e.preventDefault();
-    setErr('');
-    if (!form.name.trim()) return setErr('Name is required');
-    if (Number(form.price) < 0) return setErr('Price must be ≥ 0');
-    if (!Number.isFinite(Number(form.stock)) || Number(form.stock) < 0) {
-      return setErr('Stock must be ≥ 0');
-    }
-    onSubmit({
-      ...form,
-      image_url: typeof form.image_url === 'string' ? form.image_url.trim() : form.image_url,
-      price: Number(form.price),
-      stock: Number(form.stock),
-      // empty string → null
-      categoryId:
-        form.categoryId === '' || form.categoryId === 'null'
-          ? null
-          : form.categoryId != null
-          ? Number(form.categoryId)
-          : null,
-    });
-  }
-
-  return (
-    <form className={styles.form} noValidate onSubmit={handleSubmit}>
-      <div className={styles.formRow}>
-        <label className={styles.label}>Name</label>
-        <input
-          className={styles.input}
-          value={form.name}
-          onChange={(e) => change('name', e.target.value)}
-          required
-        />
-      </div>
-
-      <div className={styles.formRow}>
-        <label className={styles.label}>Description</label>
-        <textarea
-          className={styles.textarea}
-          value={form.description}
-          onChange={(e) => change('description', e.target.value)}
-          rows={3}
-        />
-      </div>
-
-      <div className={styles.grid2}>
-        <div className={styles.formRow}>
-          <label className={styles.label}>Price</label>
-          <input
-            className={styles.input}
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.price}
-            onChange={(e) => change('price', e.target.value)}
-          />
-        </div>
-        <div className={styles.formRow}>
-          <label className={styles.label}>Stock</label>
-          <input
-            className={styles.input}
-            type="number"
-            min="0"
-            step="1"
-            value={form.stock}
-            onChange={(e) => change('stock', e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className={styles.formRow}>
-        <label className={styles.label}>Image URL</label>
-        <input
-          className={styles.input}
-          type="text"
-          placeholder="https://… or /img/example.png"
-          value={form.image_url}
-          onChange={(e) => change('image_url', e.target.value)}
-        />
-      </div>
-
-      <div className={styles.formRow}>
-        <label className={styles.label}>Category</label>
-        <select
-          className={styles.select}
-          value={form.categoryId ?? ''}
-          onChange={(e) => change('categoryId', e.target.value)}
-        >
-          <option value="">— None —</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {err && <div className={styles.error}>{err}</div>}
-
-      <div className={styles.actionsRow}>
-        <button type="button" className={styles.btnSecondary} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className={styles.btnPrimary} disabled={submitting}>
-          {submitting ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-export default function AdminProducts() {
-  const { isAdmin } = useAuth();
-
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState('');
+// Admin: products table with filter, search, add, edit and delete;
+const AdminProducts = () => {
+  // Used to refresh the cart after a product is deleted (it is removed from carts);
+  const { loadCart } = useCart();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  // Add/Edit modal: editingProduct is null when adding a new product;
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  // filters
-  const [catFilter, setCatFilter] = useState('');
-  const [q, setQ] = useState('');
-
-  // form state
-  const [openForm, setOpenForm] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
-
-  // load categories once
   useEffect(() => {
-    (async () => {
+    const loadData = async () => {
       try {
-        const res = await fetch(`${API_URL}/categories`, { credentials: 'include' });
-        const data = await res.json().catch(() => null);
-        if (res.ok && Array.isArray(data)) setCategories(data);
-      } catch {
-        /* ignore */
+        const productsData = await getProducts();
+        const categoriesData = await getCategories();
+        setProducts(productsData);
+        setCategories(categoriesData);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
       }
-    })();
+    };
+
+    loadData();
   }, []);
 
-  // load products (memoized to satisfy eslint deps)
-  const fetchProducts = useCallback(async () => {
-    setErr('');
-    setLoading(true);
+  const openCreateForm = () => {
+    setError("");
+    setMessage("");
+    setEditingProduct(null);
+    setIsFormOpen(true);
+  };
+
+  const openEditForm = (product) => {
+    setError("");
+    setMessage("");
+    setEditingProduct(product);
+    setIsFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsFormOpen(false);
+    setEditingProduct(null);
+    setError("");
+  };
+
+  // Creates or updates the product, then updates the table without reloading;
+  const handleSave = async (productData) => {
+    setError("");
+    setMessage("");
+    setIsSaving(true);
+
     try {
-      const url = new URL(`${API_URL}/products`);
-      if (catFilter) url.searchParams.set('categoryId', catFilter);
-      const res = await fetch(url.toString(), { credentials: 'include' });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || `Failed to load (HTTP ${res.status})`);
-      setProducts(Array.isArray(data) ? data : []);
-    } catch (e) {
-      setErr(e?.message || 'Failed to load products');
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [catFilter]);
-
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
-
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return products;
-    return products.filter((p) => {
-      const n = (p.name || '').toLowerCase();
-      const d = (p.description || '').toLowerCase();
-      return n.includes(needle) || d.includes(needle);
-    });
-  }, [products, q]);
-
-  function openCreate() {
-    setEditing(null);
-    setOpenForm(true);
-  }
-  function openEdit(p) {
-    setEditing(p);
-    setOpenForm(true);
-  }
-  function closeForm() {
-    setOpenForm(false);
-    setEditing(null);
-  }
-
-  async function submitForm(payload) {
-    setSubmitting(true);
-    try {
-      if (editing) {
-        const res = await fetch(`${API_URL}/products/${editing.id}`, {
-          method: 'PUT',
-          credentials: 'include',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(data?.error || `Update failed (HTTP ${res.status})`);
+      if (editingProduct) {
+        const updatedProduct = await updateProduct(editingProduct.id, productData);
+        setProducts(
+          products.map((product) => (product.id === updatedProduct.id ? updatedProduct : product))
+        );
+        setMessage(`Product "${updatedProduct.name}" updated.`);
       } else {
-        const res = await fetch(`${API_URL}/products`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(data?.error || `Create failed (HTTP ${res.status})`);
+        const newProduct = await createProduct(productData);
+        setProducts([newProduct, ...products]);
+        setMessage(`Product "${newProduct.name}" added.`);
       }
       closeForm();
-      await fetchProducts();
-    } catch (e) {
-      alert(e?.message || 'Save failed'); 
+    } catch (error) {
+      setError(error.message);
     } finally {
-      setSubmitting(false);
+      setIsSaving(false);
     }
-  }
+  };
 
-  async function removeProduct(id) {
-    if (!id) return;
-    if (!window.confirm('Delete this product?')) return; 
-    setDeletingId(id);
+  // Asks the server how many orders have this product: 0 = can delete, more = cannot;
+  const openDeleteModal = async (product) => {
+    setError("");
+    setMessage("");
     try {
-      const res = await fetch(`${API_URL}/products/${id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: authHeaders(),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
-      await fetchProducts();
-    } catch (e) {
-      alert(e?.message || 'Delete failed'); 
-    } finally {
-      setDeletingId(null);
+      const data = await getProductOrdersCount(product.id);
+      setProductToDelete({ ...product, ordersCount: data.ordersCount });
+    } catch (error) {
+      setError(error.message);
     }
-  }
+  };
 
-  if (!isAdmin) return <Navigate to="/" replace />;
+  const handleDelete = async () => {
+    const product = productToDelete;
+
+    setError("");
+    setMessage("");
+    setIsDeleting(true);
+    try {
+      await deleteProduct(product.id);
+      setProducts(products.filter((item) => item.id !== product.id));
+      setMessage(`Product "${product.name}" deleted.`);
+      loadCart();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setIsDeleting(false);
+      setProductToDelete(null);
+    }
+  };
+
+  // Category name for the table, or a dash if the product has no category;
+  const getCategoryName = (categoryId) => {
+    const category = categories.find((item) => item.id === categoryId);
+    return category ? formatCategoryName(category.name) : "—";
+  };
+
+  const ordersCount = productToDelete ? productToDelete.ordersCount : 0;
+  const ordersText = ordersCount === 1 ? "1 order" : `${ordersCount} orders`;
+
+  const search = searchText.trim().toLowerCase();
+
+  // Filter and search work in the browser on the loaded products;
+  const filteredProducts = products.filter((product) => {
+    const isInCategory = !categoryFilter || product.category_id === Number(categoryFilter);
+    const matchesSearch = product.name.toLowerCase().includes(search);
+    return isInCategory && matchesSearch;
+  });
 
   return (
     <Container>
-      <div className={styles.header}>
-        <h1>Products (Admin)</h1>
-        <div className={styles.filters}>
-          <label className={styles.filterLbl}>
-            Category:
-            <select
-              className={styles.select}
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-            >
-              <option value="">All</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </label>
+      <BackLink to="/admin">Back to dashboard</BackLink>
+      <h1>Products</h1>
 
-          <label className={styles.filterLbl}>
-            Search:
-            <input
-              className={styles.input}
-              placeholder="Name or description"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </label>
+      <div className={styles.filters}>
+        <label className={styles.filterLabel}>
+          Category:
+          <select
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+          >
+            <option value="">All</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {formatCategoryName(category.name)}
+              </option>
+            ))}
+          </select>
+        </label>
 
-          <button className={styles.btnPrimary} onClick={openCreate}>Add product</button>
-        </div>
+        <label className={styles.filterLabel}>
+          Search:
+          <SearchInput
+            value={searchText}
+            onChange={setSearchText}
+            placeholder="Product name"
+            label="Search products"
+            className={styles.search}
+          />
+        </label>
+
+        <Button size="small" onClick={openCreateForm}>
+          Add product
+        </Button>
       </div>
 
-      {loading && <div className={styles.info}>Loading…</div>}
-      {!loading && err && <AuthAwareError message={err} />}
-      {!loading && !err && filtered.length === 0 && (
-        <div className={styles.info}>No products found.</div>
+      {isLoading && <Loader />}
+      {error && (
+        <Alert variant="error" onClose={() => setError("")}>
+          {error}
+        </Alert>
+      )}
+      {message && (
+        <Alert variant="success" onClose={() => setMessage("")}>
+          {message}
+        </Alert>
       )}
 
-      {!loading && !err && filtered.length > 0 && (
-        <div className={styles.table} role="table" aria-label="Products">
-          <div className={`${styles.tr} ${styles.thead}`} role="row">
-            <div className={styles.th} role="columnheader">Product</div>
-            <div className={styles.th} role="columnheader">Price</div>
-            <div className={styles.th} role="columnheader">Stock</div>
-            <div className={styles.th} role="columnheader">Category</div>
-            <div className={styles.th} role="columnheader"></div>
-          </div>
+      {!isLoading && filteredProducts.length === 0 && (
+        <div className={styles.message}>No products found.</div>
+      )}
 
-          {filtered.map((p) => (
-            <div key={p.id} className={styles.tr} role="row">
-              <div className={styles.td} role="cell">
-                <div className={styles.prodCell}>
-                  <div className={styles.thumb}>
-                    {p.image_url ? (
-                      <SafeImage
-                        className={styles.thumbImg}
-                        src={p.image_url}
-                        alt={p.name}
+      {!isLoading && filteredProducts.length > 0 && (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th className={styles.headerCell}>Product</th>
+                <th className={styles.headerCell}>Price</th>
+                <th className={styles.headerCell}>Stock</th>
+                <th className={styles.headerCell}>Category</th>
+                <th className={styles.headerCell} aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {filteredProducts.map((product) => (
+                <tr key={product.id}>
+                  <td className={styles.cell}>
+                    <div className={styles.productCell}>
+                      <ProductImage
+                        src={product.image_url}
+                        alt={product.name}
+                        className={styles.thumbnail}
                       />
-                    ) : <div className={styles.thumbPlaceholder} />}
-                  </div>
-                  <div className={styles.prodMain}>
-                    <div className={styles.prodName}>{p.name}</div>
-                    {p.description ? <div className={styles.sub}>{p.description}</div> : null}
-                  </div>
-                </div>
-              </div>
-              <div className={styles.td} role="cell"><strong>{money(p.price)}</strong></div>
-              <div className={styles.td} role="cell">{p.stock}</div>
-              <div className={styles.td} role="cell">
-                {(() => {
-                  const c = categories.find((x) => x.id === p.category_id);
-                  return c ? c.name : '—';
-                })()}
-              </div>
-              <div className={styles.td} role="cell">
-                <div className={styles.rowActions}>
-                  <button className={styles.btnSecondary} onClick={() => openEdit(p)}>Edit</button>
-                  <button
-                    className={styles.btnDanger}
-                    onClick={() => removeProduct(p.id)}
-                    disabled={deletingId === p.id}
-                  >
-                    {deletingId === p.id ? 'Deleting…' : 'Delete'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+                      <span className={styles.productName}>{product.name}</span>
+                    </div>
+                  </td>
+                  <td className={styles.cell} data-label="Price">
+                    <strong>{formatPrice(product.price)}</strong>
+                  </td>
+                  <td className={styles.cell} data-label="Stock">
+                    {product.stock}
+                  </td>
+                  <td className={styles.cell} data-label="Category">
+                    {getCategoryName(product.category_id)}
+                  </td>
+                  <td className={styles.cell}>
+                    <div className={styles.rowActions}>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={() => openEditForm(product)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="danger"
+                        onClick={() => openDeleteModal(product)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Drawer / panel with form */}
-      {openForm && (
-        <div className={styles.drawer} role="dialog" aria-modal="true">
-          <div className={styles.drawerCard}>
-            <div className={styles.drawerHeader}>
-              <h2>{editing ? 'Edit product' : 'Add product'}</h2>
-              <button className={styles.iconBtn} onClick={closeForm} aria-label="Close">×</button>
-            </div>
+      {isFormOpen && (
+        <div className={styles.modal} role="dialog" aria-modal="true">
+          <div className={styles.modalCard}>
+            <h2>{editingProduct ? "Edit product" : "Add product"}</h2>
+            {error && (
+              <Alert variant="error" onClose={() => setError("")}>
+                {error}
+              </Alert>
+            )}
             <ProductForm
-              initial={editing}
+              product={editingProduct}
               categories={categories}
-              submitting={submitting}
+              isSaving={isSaving}
               onCancel={closeForm}
-              onSubmit={submitForm}
+              onSave={handleSave}
             />
+          </div>
+        </div>
+      )}
+
+      {productToDelete && ordersCount > 0 && (
+        <div className={styles.modal} role="dialog" aria-modal="true">
+          <div className={`${styles.modalCard} ${styles.confirmCard}`}>
+            <h2>Cannot delete product</h2>
+            <p>
+              "{productToDelete.name}" (#{productToDelete.id}) is in {ordersText}, so it cannot be
+              deleted.
+            </p>
+            <div className={styles.confirmActions}>
+              <Button onClick={() => setProductToDelete(null)}>OK</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {productToDelete && ordersCount === 0 && (
+        <div className={styles.modal} role="dialog" aria-modal="true">
+          <div className={`${styles.modalCard} ${styles.confirmCard}`}>
+            <h2>Delete product</h2>
+            <p>
+              Are you sure you want to delete "{productToDelete.name}" (#{productToDelete.id})?
+            </p>
+            <div className={styles.confirmActions}>
+              <Button
+                variant="secondary"
+                onClick={() => setProductToDelete(null)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={handleDelete} disabled={isDeleting}>
+                {isDeleting ? "Deleting…" : "Delete"}
+              </Button>
+            </div>
           </div>
         </div>
       )}
     </Container>
   );
-}
+};
+
+export default AdminProducts;

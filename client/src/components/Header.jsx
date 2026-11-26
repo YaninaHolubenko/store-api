@@ -1,155 +1,101 @@
-// client\src\components\Header.jsx
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import { useCart } from '../contexts/CartContext';
-import styles from './Header.module.css';
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
+import { useCart } from "../contexts/CartContext";
+import cartIcon from "../assets/cart.svg";
+import menuIcon from "../assets/menu.svg";
+import Button from "./ui/Button";
+import styles from "./Header.module.css";
 
-function CartIconLink() {
+const CartIconLink = ({ onClick }) => {
   const { count, total } = useCart();
-  const label =
-    typeof count === 'number' && count > 0
-      ? `Cart: ${count} item(s) • £${Number(total || 0).toFixed(2)}`
-      : 'Cart';
+  const label = count > 0 ? `Cart: ${count} item(s), £${total.toFixed(2)}` : "Cart";
 
   return (
-    <Link to="/cart" aria-label={label} title={label} className={styles.cartLink}>
-      {/* Simple cart outline icon (SVG) */}
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M6 6h14l-1.4 8.4a2 2 0 0 1-2 1.6H9.5a2 2 0 0 1-2-1.7L6 6z" />
-        <path d="M9 10V4m6 6V4" />
-        <circle cx="9" cy="20" r="1.6" />
-        <circle cx="18" cy="20" r="1.6" />
-      </svg>
-      {typeof count === 'number' && count > 0 && (
-        <span className={styles.badge}>{count}</span>
-      )}
+    <Link to="/cart" aria-label={label} title={label} className={styles.cartLink} onClick={onClick}>
+      <img src={cartIcon} alt="" width="22" height="22" />
+      {count > 0 && <span className={styles.cartCount}>{count}</span>}
     </Link>
   );
-}
+};
 
-export default function Header() {
+const Header = () => {
   const navigate = useNavigate();
   const { user, isAuth, isAdmin, logout } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // Close menu after navigation action
-  function closeMenu() {
-    setOpen(false);
-  }
+  const closeMenu = () => {
+    setIsMenuOpen(false);
+  };
 
-  function onLogout() {
-    // Ensure server-side session logout + client cleanup
+  const handleLogout = () => {
     logout();
-    setOpen(false);
-    navigate('/');
-  }
+    closeMenu();
+    navigate("/");
+  };
+
+  const navLinks = (
+    <>
+      <CartIconLink onClick={closeMenu} />
+      {isAuth ? (
+        <>
+          <Link to="/orders" className={styles.navLink} onClick={closeMenu}>
+            Orders
+          </Link>
+          {isAdmin && (
+            <Link to="/admin" className={styles.navLink} onClick={closeMenu}>
+              Admin
+            </Link>
+          )}
+          <Link to="/profile" className={styles.navLink} onClick={closeMenu}>
+            Profile
+          </Link>
+          <span className={styles.greeting}>
+            Hi, <strong>{user.username}</strong>
+            {isAdmin && <span className={styles.adminBadge}>Admin</span>}
+          </span>
+          <Button size="small" onClick={handleLogout}>
+            Logout
+          </Button>
+        </>
+      ) : (
+        <>
+          <Link to="/login" className={styles.navLink} onClick={closeMenu}>
+            Login
+          </Link>
+          <Button to="/register" size="small" onClick={closeMenu}>
+            Register
+          </Button>
+        </>
+      )}
+    </>
+  );
 
   return (
-    <nav className={styles.nav}>
-      <Link to="/" className={styles.brand} onClick={closeMenu}>
-        Store
-      </Link>
+    <header className={styles.header}>
+      <nav className={styles.nav}>
+        <Link to="/" className={styles.logo} onClick={closeMenu}>
+          Store
+        </Link>
 
-      <div className={styles.right}>
-        {/* Desktop links */}
-        <div className={styles.links}>
-          <CartIconLink />
+        <div className={styles.right}>
+          <div className={styles.links}>{navLinks}</div>
 
-          {!isAuth ? (
-            <>
-              <Link to="/login">Login</Link>
-              <Link to="/register">Register</Link>
-            </>
-          ) : (
-            <>
-              {/* Orders visible for authenticated users */}
-              <Link to="/orders">Orders</Link>
+          <button
+            type="button"
+            className={styles.menuButton}
+            aria-label="Menu"
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen((wasOpen) => !wasOpen)}
+          >
+            <img src={menuIcon} alt="" width="18" height="18" />
+          </button>
 
-              {/* Admin link only for admins */}
-              {isAdmin && <Link to="/admin">Admin</Link>}
-
-              {/* Profile link visible for authenticated users */}
-              <Link to="/profile">Profile</Link>
-
-              {/* Greeting + role badge (admin only) */}
-              <span className={styles.muted}>
-                {/* keep greeting simple; badge stands next to it */}
-                Hi, <strong>{user?.username || user?.email || 'user'}</strong>
-              </span>
-              {isAdmin && (
-                <span className={styles.roleBadge} title="Administrator">Admin</span>
-              )}
-
-              <button onClick={onLogout} className={styles.logoutBtn}>
-                Logout
-              </button>
-            </>
-          )}
+          {isMenuOpen && <div className={styles.mobileMenu}>{navLinks}</div>}
         </div>
-
-        {/* Hamburger (mobile) */}
-        <button
-          type="button"
-          className={styles.hamburger}
-          aria-label="Menu"
-          aria-expanded={open ? 'true' : 'false'}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {/* simple hamburger icon */}
-          <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2">
-            <path d="M4 7h16M4 12h16M4 17h16" />
-          </svg>
-        </button>
-
-        {/* Mobile dropdown menu */}
-        {open && (
-          <div className={styles.menu} role="menu">
-            <CartIconLink />
-            {!isAuth ? (
-              <>
-                <Link to="/login" onClick={closeMenu}>Login</Link>
-                <Link to="/register" onClick={closeMenu}>Register</Link>
-              </>
-            ) : (
-              <>
-                {/* Orders in mobile menu */}
-                <Link to="/orders" onClick={closeMenu}>Orders</Link>
-
-                {/* Admin in mobile menu (admins only) */}
-                {isAdmin && <Link to="/admin" onClick={closeMenu}>Admin</Link>}
-
-                {/* Profile in mobile menu */}
-                <Link to="/profile" onClick={closeMenu}>Profile</Link>
-
-                {/* Greeting + role badge (admin only) */}
-                <div className={styles.muted}>
-                  Hi, <strong>{user?.username || user?.email || 'user'}</strong>
-                  {isAdmin && (
-                    <span className={styles.roleBadge} title="Administrator" style={{ marginLeft: 6 }}>
-                      Admin
-                    </span>
-                  )}
-                </div>
-
-                <button onClick={onLogout} className={styles.logoutBtn}>
-                  Logout
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </nav>
+      </nav>
+    </header>
   );
-}
+};
+
+export default Header;

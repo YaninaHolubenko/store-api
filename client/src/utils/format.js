@@ -1,13 +1,18 @@
-// client\src\utils\format.js
+export const formatPrice = (price) => {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(
+    Number(price)
+  );
+};
 
-/** Title-case the first character of a string */
-export function toTitle(s) {
-  if (!s) return '';
-  const str = String(s);
-  return str.charAt(0).toUpperCase() + str.slice(1);
-}
+export const formatCategoryName = (name) => {
+  const words = name.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
-/** Escape string for use inside a new RegExp */
-export function escapeReg(s) {
-  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+export const formatDate = (date) => {
+  return new Date(date).toLocaleString("en-GB");
+};
+
+export const formatStatus = (status) => {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+};

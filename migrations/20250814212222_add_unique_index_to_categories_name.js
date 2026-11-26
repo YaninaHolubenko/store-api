@@ -1,5 +1,4 @@
-/** Safely ensure unique constraint on categories.name */
-exports.up = async function (knex) {
+exports.up = async (knex) => {
   await knex.raw(`
     DO $$
     BEGIN
@@ -15,7 +14,7 @@ exports.up = async function (knex) {
   `);
 };
 
-exports.down = async function (knex) {
+exports.down = async (knex) => {
   await knex.raw(`
     DO $$
     BEGIN

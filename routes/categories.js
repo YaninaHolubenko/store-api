@@ -1,145 +1,40 @@
-// routes/categories.js
-const express = require('express');
+const express = require("express");
+const categoryController = require("../controllers/categoryController");
+const requireAuth = require("../middlewares/requireAuth");
+const checkAdmin = require("../middlewares/checkAdmin");
+const validate = require("../middlewares/validate");
+const { categoryIdRule, categoryNameRule } = require("../validators/category");
+
 const router = express.Router();
 
-const categoryController = require('../controllers/categoryController');
-const authHybrid = require('../middlewares/authHybrid'); // accepts JWT or session
-const checkAdmin = require('../middlewares/checkAdmin'); // ensures req.user.role === 'admin'
+router.get("/", categoryController.getCategories);
 
-/**
- * @openapi
- * /categories:
- *   get:
- *     summary: Get all categories
- *     tags:
- *       - Categories
- *     security: []  # public
- *     responses:
- *       200:
- *         description: List of categories
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Category'
- *       500:
- *         $ref: '#/components/responses/ServerError'
- */
-// Public: list categories
-router.get('/', categoryController.list);
+router.post(
+  "/",
+  requireAuth,
+  checkAdmin,
+  categoryNameRule,
+  validate,
+  categoryController.createCategory
+);
 
-/**
- * @openapi
- * /categories:
- *   post:
- *     summary: Create a new category (admin only)
- *     tags:
- *       - Categories
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/CategoryInput'
- *     responses:
- *       201:
- *         description: Category created
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Category'
- *       400:
- *         $ref: '#/components/responses/BadRequest'
- *       401:
- *         $ref: '#/components/responses/Unauthorized'
- *       403:
- *         $ref: '#/components/responses/Forbidden'
- *       409:
- *         description: Conflict (duplicate category name)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         $ref: '#/components/responses/ServerError'
- */
-// Admin: create category
-router.post('/', authHybrid, checkAdmin, categoryController.create);
+router.put(
+  "/:id",
+  requireAuth,
+  checkAdmin,
+  categoryIdRule,
+  categoryNameRule,
+  validate,
+  categoryController.updateCategory
+);
 
-/**
- * @openapi
- * /categories/{id}:
- *   put:
- *     summary: Update a category (admin only)
- *     tags:
- *       - Categories
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - $ref: '#/components/parameters/PathId'
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/CategoryInput'
- *     responses:
- *       200:
- *         description: Category updated
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Category'
- *       400:
- *         $ref: '#/components/responses/BadRequest'
- *       401:
- *         $ref: '#/components/responses/Unauthorized'
- *       403:
- *         $ref: '#/components/responses/Forbidden'
- *       404:
- *         $ref: '#/components/responses/NotFound'
- *       409:
- *         description: Conflict (duplicate category name)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         $ref: '#/components/responses/ServerError'
- */
-// Admin: update category
-router.put('/:id', authHybrid, checkAdmin, categoryController.update);
-
-/**
- * @openapi
- * /categories/{id}:
- *   delete:
- *     summary: Delete a category (admin only)
- *     description: Products keep their records; their category becomes NULL (ON DELETE SET NULL)
- *     tags:
- *       - Categories
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - $ref: '#/components/parameters/PathId'
- *     responses:
- *       204:
- *         description: Category deleted successfully
- *       400:
- *         $ref: '#/components/responses/BadRequest'
- *       401:
- *         $ref: '#/components/responses/Unauthorized'
- *       403:
- *         $ref: '#/components/responses/Forbidden'
- *       404:
- *         $ref: '#/components/responses/NotFound'
- *       500:
- *         $ref: '#/components/responses/ServerError'
- */
-// Admin: delete category
-router.delete('/:id', authHybrid, checkAdmin, categoryController.remove);
+router.delete(
+  "/:id",
+  requireAuth,
+  checkAdmin,
+  categoryIdRule,
+  validate,
+  categoryController.deleteCategory
+);
 
 module.exports = router;

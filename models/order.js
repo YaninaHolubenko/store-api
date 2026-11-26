@@ -1,197 +1,140 @@
-// models/order.js
-const pool = require('../db/index');
+const pool = require("../db");
 
-async function findAllByUser(userId) {
-  // Return basic order info + lightweight preview fields for the first item
-  const res = await pool.query(
-    `SELECT
-       o.id,
-       o.total_amount,
-       o.status,
-       o.created_at,
-       /* preview fields for faster list rendering */
-       (
-         SELECT p.image_url
-         FROM order_items oi
-         JOIN products p ON p.id = oi.product_id
-         WHERE oi.order_id = o.id
-         ORDER BY oi.id ASC
-         LIMIT 1
-       ) AS preview_image_url,
-       (
-         SELECT p.name
-         FROM order_items oi
-         JOIN products p ON p.id = oi.product_id
-         WHERE oi.order_id = o.id
-         ORDER BY oi.id ASC
-         LIMIT 1
-       ) AS preview_title
-     FROM orders o
-     WHERE o.user_id = $1
-     ORDER BY o.created_at DESC`,
+// Products of one order (price at the time of purchase);
+// $1 in the SQL is an empty place; [orderId] fills it with the order number;
+const getItems = async (orderId) => {
+  const result = await pool.query(
+    `SELECT order_items.id,
+            order_items.product_id,
+            order_items.quantity,
+            order_items.price,
+            products.name,
+            products.image_url
+     FROM order_items
+     JOIN products ON products.id = order_items.product_id
+     WHERE order_items.order_id = $1
+     ORDER BY order_items.id`,
+    [orderId]
+  );
+  return result.rows;
+};
+
+// User: my orders, newest first, with the first product name and image for the preview;
+const findAllByUser = async (userId) => {
+  const result = await pool.query(
+    // My orders, newest first; for each order also the first product's name and image (for the card);
+    `SELECT orders.id,
+            orders.total_amount,
+            orders.status,
+            orders.created_at,
+            (
+              SELECT products.name
+              FROM order_items
+              JOIN products ON products.id = order_items.product_id
+              WHERE order_items.order_id = orders.id
+              ORDER BY order_items.id
+              LIMIT 1
+            ) AS preview_name,
+            (
+              SELECT products.image_url
+              FROM order_items
+              JOIN products ON products.id = order_items.product_id
+              WHERE order_items.order_id = orders.id
+              ORDER BY order_items.id
+              LIMIT 1
+            ) AS preview_image_url
+     FROM orders
+     WHERE orders.user_id = $1
+     ORDER BY orders.created_at DESC`,
     [userId]
   );
-  return res.rows;
-}
+  return result.rows;
+};
 
-async function findById(orderId, userId) {
-  const orderRes = await pool.query(
-    'SELECT id, total_amount, status, created_at FROM orders WHERE id=$1 AND user_id=$2',
+// User: one of my orders with its items, or null;
+const findByIdForUser = async (orderId, userId) => {
+  const result = await pool.query(
+    `SELECT id, total_amount, status, created_at
+     FROM orders
+     WHERE id = $1 AND user_id = $2`,
     [orderId, userId]
   );
-  const order = orderRes.rows[0];
-  if (!order) return null;
+  const order = result.rows[0];
 
-  // Include product image_url for each order item
-  const itemsRes = await pool.query(
-    `SELECT
-       oi.id          AS order_item_id,
-       p.id           AS product_id,
-       p.name,
-       p.description,
-       p.image_url,          -- include image for client thumbnails
-       oi.quantity,
-       oi.price
-     FROM order_items oi
-     JOIN products p ON oi.product_id = p.id
-     WHERE oi.order_id = $1
-     ORDER BY oi.id ASC`,
-    [orderId]
-  );
-  return { order, items: itemsRes.rows };
-}
-
-// admin/user helpers for permissions 
-
-async function getMetaById(orderId) {
-  const res = await pool.query(
-    'SELECT id, user_id, status FROM orders WHERE id = $1',
-    [orderId]
-  );
-  return res.rows[0] || null;
-}
-
-async function updateStatusAdmin(orderId, status) {
-  const res = await pool.query(
-    `UPDATE orders
-     SET status = $2
-     WHERE id = $1
-     RETURNING id, total_amount, status, created_at`,
-    [orderId, status]
-  );
-  return res.rows[0] || null;
-}
-
-async function hardDeleteById(orderId) {
-  await pool.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
-  const del = await pool.query('DELETE FROM orders WHERE id = $1', [orderId]);
-  return del.rowCount > 0;
-}
-
-async function cancelOwnPending(orderId, userId) {
-  const res = await pool.query(
-    `UPDATE orders
-     SET status = 'cancelled'
-     WHERE id = $1
-       AND user_id = $2
-       AND status = 'pending'
-     RETURNING id, total_amount, status, created_at`,
-    [orderId, userId]
-  );
-  return res.rows[0] || null;
-}
-
-// Admin: list all orders with owner info (optional status filter)
-async function adminFindAll(status) {
-  if (status) {
-    const res = await pool.query(
-      `SELECT o.id, o.total_amount, o.status, o.created_at,
-              u.id AS user_id, u.username, u.email
-       FROM orders o
-       JOIN users u ON u.id = o.user_id
-       WHERE o.status = $1
-       ORDER BY o.created_at DESC`,
-      [status]
-    );
-    return res.rows.map(r => ({
-      id: r.id,
-      total_amount: r.total_amount,
-      status: r.status,
-      created_at: r.created_at,
-      user: { id: r.user_id, username: r.username, email: r.email }
-    }));
-  } else {
-    const res = await pool.query(
-      `SELECT o.id, o.total_amount, o.status, o.created_at,
-              u.id AS user_id, u.username, u.email
-       FROM orders o
-       JOIN users u ON u.id = o.user_id
-       ORDER BY o.created_at DESC`
-    );
-    return res.rows.map(r => ({
-      id: r.id,
-      total_amount: r.total_amount,
-      status: r.status,
-      created_at: r.created_at,
-      user: { id: r.user_id, username: r.username, email: r.email }
-    }));
+  if (!order) {
+    return null;
   }
-}
 
-// Admin: get any order with items and owner info
-async function adminFindById(orderId) {
-  const orderRes = await pool.query(
-    `SELECT o.id, o.user_id, o.total_amount, o.status, o.created_at,
-            u.username, u.email
-     FROM orders o
-     JOIN users u ON u.id = o.user_id
-     WHERE o.id = $1`,
+  const items = await getItems(orderId);
+  return { order, items };
+};
+
+// Admin: all orders with username and email, filtered by status if given;
+const findAll = async (status) => {
+  const result = await pool.query(
+    `SELECT orders.id,
+            orders.total_amount,
+            orders.status,
+            orders.created_at,
+            users.username,
+            users.email
+     FROM orders
+     JOIN users ON users.id = orders.user_id
+     WHERE $1::text IS NULL OR orders.status = $1
+     ORDER BY orders.created_at DESC`,
+    [status || null]
+  );
+  return result.rows;
+};
+
+// Admin: any order with its items, or null;
+const findById = async (orderId) => {
+  const result = await pool.query(
+    `SELECT orders.id,
+            orders.total_amount,
+            orders.status,
+            orders.created_at,
+            users.username,
+            users.email
+     FROM orders
+     JOIN users ON users.id = orders.user_id
+     WHERE orders.id = $1`,
     [orderId]
   );
-  const order = orderRes.rows[0];
-  if (!order) return null;
+  const order = result.rows[0];
 
-  // Include product image_url for each order item
-  const itemsRes = await pool.query(
-    `SELECT
-       oi.id          AS order_item_id,
-       p.id           AS product_id,
-       p.name,
-       p.description,
-       p.image_url,          -- include image for admin/order details
-       oi.quantity,
-       oi.price
-     FROM order_items oi
-     JOIN products p ON oi.product_id = p.id
-     WHERE oi.order_id = $1
-     ORDER BY oi.id ASC`,
-    [orderId]
+  if (!order) {
+    return null;
+  }
+
+  const items = await getItems(orderId);
+  return { order, items };
+};
+
+// Admin: changes the order status, or null if not found;
+const updateStatus = async (orderId, status) => {
+  const result = await pool.query(
+    `UPDATE orders
+     SET status = $1
+     WHERE id = $2
+     RETURNING id, total_amount, status, created_at`,
+    [status, orderId]
   );
+  return result.rows[0] || null;
+};
 
-  return {
-    order: {
-      id: order.id,
-      user_id: order.user_id,
-      total_amount: order.total_amount,
-      status: order.status,
-      created_at: order.created_at
-    },
-    items: itemsRes.rows,
-    user: {
-      id: order.user_id,
-      username: order.username,
-      email: order.email
-    }
-  };
-}
+// Admin: deletes the order and its items, true if it was deleted;
+const remove = async (orderId) => {
+  await pool.query("DELETE FROM order_items WHERE order_id = $1", [orderId]);
+  const result = await pool.query("DELETE FROM orders WHERE id = $1", [orderId]);
+  return result.rowCount > 0;
+};
 
 module.exports = {
   findAllByUser,
+  findByIdForUser,
+  findAll,
   findById,
-  updateStatusAdmin,
-  hardDeleteById,
-  cancelOwnPending,
-  getMetaById,
-  adminFindAll,
-  adminFindById,
+  updateStatus,
+  remove,
 };

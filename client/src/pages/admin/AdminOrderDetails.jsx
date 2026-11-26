@@ -1,196 +1,115 @@
-//client/src/pages/admin/AdminOrderDetails.jsx
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import Container from '../../components/Container';
-import { useAuth } from '../../contexts/AuthContext';
-import SafeImage from '../../components/SafeImage';
-import styles from './AdminOrderDetails.module.css';
+import React, { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { getOrderForAdmin, updateOrderStatus } from "../../api";
+import Container from "../../components/Container";
+import BackLink from "../../components/BackLink";
+import OrderItemsList from "../../components/OrderItemsList";
+import Alert from "../../components/ui/Alert";
+import Loader from "../../components/ui/Loader";
+import { ORDER_STATUSES } from "../../utils/constants";
+import { formatDate, formatPrice, formatStatus } from "../../utils/format";
+import styles from "./AdminOrderDetails.module.css";
 
-const API_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) ||
-  process.env.REACT_APP_API_URL ||
-  'http://localhost:3000';
-
-const STATUSES = ['pending', 'shipped', 'delivered', 'cancelled'];
-
-/* Build auth headers from stored JWT (works together with session cookie) */
-function authHeaders() {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-function formatMoney(v, currency = 'GBP') {
-  const num = typeof v === 'number' ? v : Number(v || 0);
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(num);
-}
-
-export default function AdminOrderDetails() {
-  const { isAdmin } = useAuth();
+// Admin: one order of any user, with items and status change;
+const AdminOrderDetails = () => {
+  // Order id from the address /admin/orders/:id;
   const { id } = useParams();
-
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState('');
-  const [order, setOrder] = useState(null);   // { id, status, total_amount, created_at, ...}
-  const [items, setItems] = useState([]);     // [{ product_id, name, image_url, quantity, price }, ...]
-  const [user, setUser] = useState(null);     // { id, username, email }
-  const [editStatus, setEditStatus] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [order, setOrder] = useState(null);
+  const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
+    const loadOrder = async () => {
       try {
-        setLoading(true);
-        setErr('');
-        const res = await fetch(`${API_URL}/orders/admin/orders/${id}`, {
-          credentials: 'include',
-          headers: { Accept: 'application/json', ...authHeaders() }, 
-        });
-        const data = await res.json().catch(() => null);
-
-        if (!res.ok) {
-          const msg = data?.error || `Failed to load order (HTTP ${res.status})`;
-          throw new Error(msg);
-        }
-
-        if (!cancelled) {
-          setOrder(data.order);
-          setItems(Array.isArray(data.items) ? data.items : []);
-          setUser(data.user || null);
-          setEditStatus(data.order?.status || 'pending');
-        }
-      } catch (e) {
-        if (!cancelled) setErr(e?.message || 'Failed to load order');
+        const data = await getOrderForAdmin(id);
+        setOrder(data.order);
+        setItems(data.items);
+      } catch (error) {
+        setError(error.message);
       } finally {
-        if (!cancelled) setLoading(false);
+        setIsLoading(false);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+
+    loadOrder();
   }, [id]);
 
-  const total = useMemo(() => (
-    order?.total_amount ?? items.reduce((s, it) => s + (Number(it.price) * Number(it.quantity || 1)), 0)
-  ), [order, items]);
+  // Saves the new status and shows it on the page;
+  const handleStatusChange = async (event) => {
+    const newStatus = event.target.value;
+    setError("");
+    setMessage("");
 
-  async function saveStatus() {
-    if (!editStatus || !order) return;
-    setSaving(true);
     try {
-      const res = await fetch(`${API_URL}/orders/${order.id}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() }, 
-        body: JSON.stringify({ status: editStatus }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        const msg = data?.error || `Failed to update (HTTP ${res.status})`;
-        window.alert(msg);
-        return;
-      }
-      setOrder(o => ({ ...o, status: editStatus }));
-    } catch (e) {
-      window.alert(e?.message || 'Update failed');
-    } finally {
-      setSaving(false);
+      await updateOrderStatus(order.id, newStatus);
+      setOrder({ ...order, status: newStatus });
+      setMessage(`Order #${order.id} status changed to ${formatStatus(newStatus)}.`);
+    } catch (error) {
+      setError(error.message);
     }
-  }
-
-  if (!isAdmin) return <Navigate to="/" replace />;
+  };
 
   return (
     <Container>
-      <div className={styles.header}>
-        <Link to="/admin/orders" className={styles.back}>&larr; Back to orders</Link>
-        <h1>Order #{id}</h1>
-      </div>
+      <BackLink to="/admin/orders">Back to orders</BackLink>
+      <h1>Order #{id}</h1>
 
-      {loading && <div className={styles.info}>Loading…</div>}
-      {!loading && err && (
-        <div className={styles.error}>
-          {/token|unauth|403|401/i.test(err) ? (
-            <>Your session seems to have expired. Please <Link to="/login">sign in</Link> again.</>
-          ) : err}
-        </div>
+      {isLoading && <Loader />}
+      {error && (
+        <Alert variant="error" onClose={() => setError("")}>
+          {error}
+        </Alert>
+      )}
+      {message && (
+        <Alert variant="success" onClose={() => setMessage("")}>
+          {message}
+        </Alert>
       )}
 
-      {!loading && !err && order && (
+      {order && (
         <>
           <div className={styles.summary}>
             <div className={styles.row}>
               <span className={styles.label}>Status:</span>
-              <select
-                className={styles.select}
-                value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value)}
-              >
-                {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+              <select value={order.status} onChange={handleStatusChange}>
+                {ORDER_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {formatStatus(status)}
+                  </option>
+                ))}
               </select>
-              <button
-                className={styles.saveBtn}
-                onClick={saveStatus}
-                disabled={saving || editStatus === order.status}
-              >
-                {saving ? 'Saving…' : 'Save'}
-              </button>
             </div>
 
             <div className={styles.row}>
               <span className={styles.label}>Created:</span>
-              <span>{order.created_at ? new Date(order.created_at).toLocaleString() : '—'}</span>
+              <span>{formatDate(order.created_at)}</span>
             </div>
 
             <div className={styles.row}>
               <span className={styles.label}>Customer:</span>
               <span>
-                {user?.username || user?.email || `User #${user?.id || '?'}`}
-                {user?.email ? <span className={styles.sub}> &lt;{user.email}&gt;</span> : null}
+                {order.username} <span className={styles.subText}>({order.email})</span>
               </span>
             </div>
 
             <div className={styles.row}>
               <span className={styles.label}>Total:</span>
-              <strong>{formatMoney(total)}</strong>
+              <strong>{formatPrice(order.total_amount)}</strong>
             </div>
           </div>
 
           <h2 className={styles.itemsTitle}>Items</h2>
-          <div className={styles.items}>
-            {items.map((it) => {
-              const line = Number(it.price) * Number(it.quantity || 1);
-              const rawSrc = it.image_url || it.product_image_url || it.image || it.thumbnail;
 
-              return (
-                <div key={it.order_item_id || `${it.product_id}-${it.name}`} className={styles.item}>
-                  <div className={styles.thumb}>
-                    {rawSrc ? (
-                      <SafeImage
-                        src={rawSrc}
-                        alt={it.name || `Product #${it.product_id}`}
-                        className={styles.thumbImg}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className={styles.thumbPlaceholder} aria-hidden="true" />
-                    )}
-                  </div>
-
-                  <div className={styles.itemMain}>
-                    <Link className={styles.prodLink} to={`/product/${it.product_id}`}>
-                      {it.name || `Product #${it.product_id}`}
-                    </Link>
-                    <div className={styles.sub}>
-                      Qty: {it.quantity} &nbsp; • &nbsp; Unit: {formatMoney(it.price)}
-                    </div>
-                  </div>
-
-                  <div className={styles.itemTotal}>{formatMoney(line)}</div>
-                </div>
-              );
-            })}
-          </div>
+          <OrderItemsList
+            items={items}
+            backTo={{ path: `/admin/orders/${order.id}`, label: `order #${order.id}` }}
+          />
         </>
       )}
     </Container>
   );
-}
+};
+
+export default AdminOrderDetails;

@@ -1,205 +1,114 @@
-// controllers/userController.js
-const bcrypt = require('bcrypt');
-const User = require('../models/user');
+const bcrypt = require("bcrypt");
+const User = require("../models/user");
+const { PASSWORD_PATTERN } = require("../validators/auth");
 
-/*
-  Get current user's profile
-  @param {import('express').Request} req
-  @param {import('express').Response} res
-*/
-async function getProfile(req, res) {
+const SALT_ROUNDS = Number(process.env.BCRYPT_SALT_ROUNDS) || 10;
+
+const getMyProfile = async (req, res, next) => {
   try {
-    const userId = req.user.id;
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    const passwordHash = await User.findPasswordHashById(req.user.id);
+    const { id, username, email, role } = req.user;
 
-    // Derive a boolean without exposing any hash
-    const hasPassword =
-      Boolean(
-        user.hasPassword ??
-        user.passwordHash ??
-        user.password_hash ??
-        user.password
-      );
-
-    // Never return password/passwordHash fields to client
-    const { password, password_hash, passwordHash, ...safe } = user;
-
-    res.json({ user: { ...safe, hasPassword } });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
+    res.json({ user: { id, username, email, role, hasPassword: passwordHash !== "" } });
+  } catch (error) {
+    next(error);
   }
-}
+};
 
-/*
-  Get a specific user's profile by ID (self only)
-  @param {import('express').Request} req
-  @param {import('express').Response} res
-*/
-async function getById(req, res) {
-  try {
-    const targetId = parseInt(req.params.id, 10);
-    // Only allow user to fetch own profile
-    if (req.user.id !== targetId) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    const user = await User.findById(targetId);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+const checkPasswordChange = async (body, currentPasswordHash) => {
+  const { currentPassword, newPassword, newPasswordConfirm } = body;
+
+  if (currentPasswordHash) {
+    if (!currentPassword) {
+      return "Please enter your current password";
     }
 
-    const hasPassword =
-      Boolean(
-        user.hasPassword ??
-        user.passwordHash ??
-        user.password_hash ??
-        user.password
-      );
-    const { password, password_hash, passwordHash, ...safe } = user;
-
-    res.json({ user: { ...safe, hasPassword } });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
+    const isCurrentPasswordCorrect = await bcrypt.compare(currentPassword, currentPasswordHash);
+    if (!isCurrentPasswordCorrect) {
+      return "Current password is wrong";
+    }
   }
-}
 
-/*
-  Update current user's profile
-  Supports:
-   - username/email update
-   - password change (currentPassword + newPassword + newPasswordConfirm)
-   - password set for OAuth-only users (no currentPassword required)
-  Backward compatibility: accepts `password` as "new password" if newPassword not provided
-  @param {import('express').Request} req
-  @param {import('express').Response} res
-*/
-async function updateProfile(req, res) {
+  if (!newPassword) {
+    return "Please enter a new password";
+  }
+
+  if (newPassword.length < 8 || newPassword.length > 100) {
+    return "New password must be between 8 and 100 characters";
+  }
+
+  if (!PASSWORD_PATTERN.test(newPassword)) {
+    return "New password must have a lowercase letter, an uppercase letter, a digit and one of !@#$%^&*_";
+  }
+
+  if (!newPasswordConfirm) {
+    return "Please confirm your new password";
+  }
+
+  if (newPassword !== newPasswordConfirm) {
+    return "New passwords do not match";
+  }
+
+  return "";
+};
+
+const updateMyProfile = async (req, res, next) => {
   try {
-    const userId = req.user.id;
+    const { username, email, currentPassword, newPassword, newPasswordConfirm } = req.body;
+    let newPasswordHash = null;
 
-    // Accept both new API fields and legacy "password"
-    const {
+    const isChangingPassword =
+      currentPassword !== undefined ||
+      newPassword !== undefined ||
+      newPasswordConfirm !== undefined;
+
+    if (isChangingPassword) {
+      const currentPasswordHash = await User.findPasswordHashById(req.user.id);
+      const passwordError = await checkPasswordChange(req.body, currentPasswordHash);
+
+      if (passwordError) {
+        return res.status(400).json({ error: passwordError });
+      }
+
+      newPasswordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    }
+
+    const user = await User.update(req.user.id, {
       username,
       email,
-      currentPassword,
-      newPassword: bodyNewPassword,
-      newPasswordConfirm,
-      password: legacyPassword,
-    } = req.body;
-
-    // Decide which "new password" to use
-    const newPassword = bodyNewPassword || legacyPassword || '';
-
-    // Load current user (should include hash if model exposes it)
-    const me = await User.findById(userId);
-    if (!me) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Detect current hash field (support multiple schema variants)
-    const existingHash =
-      me.passwordHash ?? me.password_hash ?? me.password ?? null;
-
-    // If new password flow is requested
-    if (newPassword) {
-      // If user already has a password -> require and verify current password
-      if (existingHash) {
-        if (!currentPassword) {
-          return res.status(400).json({ error: 'Current password is required' });
-        }
-        const ok = await bcrypt.compare(currentPassword, String(existingHash));
-        if (!ok) {
-          return res.status(400).json({ error: 'Current password is incorrect' });
-        }
-      }
-      // Confirm newPassword === newPasswordConfirm (extra guard)
-      if (newPasswordConfirm !== undefined && newPassword !== newPasswordConfirm) {
-        return res.status(400).json({ error: 'Passwords do not match' });
-      }
-    }
-
-    // Prepare update payload
-    const update = {};
-    if (typeof username === 'string' && username.length) update.username = username;
-    if (typeof email === 'string' && email.length) update.email = email;
-
-    // Hash and set new password if requested
-    if (newPassword) {
-      const rounds = Number(process.env.BCRYPT_SALT_ROUNDS || 10);
-      update.passwordHash = await bcrypt.hash(newPassword, rounds);
-    }
-
-    // Persist
-    const updated = await User.updateById(userId, update);
-    if (!updated) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Build safe response (exclude hash fields)
-    const { password, password_hash, passwordHash, ...safe } = updated;
-    res.json({
-      user: safe,
-      // Optionally inform client to re-auth after password change
-      requireReauth: Boolean(newPassword),
+      passwordHash: newPasswordHash,
     });
-  } catch (err) {
-    console.error(err);
-    // Handle unique constraint violation (username/email already taken)
-    if (err && err.code === '23505') {
-      return res.status(409).json({ error: 'Username or email already in use' });
-    }
-    res.status(500).json({ error: 'Server error' });
-  }
-}
 
-/*
-  Delete a specific user's account by ID (self only)
-  @param {import('express').Request} req
-  @param {import('express').Response} res
-*/
-async function deleteById(req, res) {
-  try {
-    const targetId = parseInt(req.params.id, 10);
-    if (req.user.id !== targetId) {
-      return res.status(403).json({ error: 'Forbidden' });
+    res.json({ user });
+  } catch (error) {
+    if (error.code === "23505" && error.constraint.includes("email")) {
+      return res.status(409).json({ error: `Email "${req.body.email}" is already taken` });
     }
-    await User.deleteById(targetId);
-    res.status(204).send();
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
+    if (error.code === "23505") {
+      return res.status(409).json({ error: `Username "${req.body.username}" is already taken` });
+    }
+    next(error);
   }
-}
+};
 
-/*
-  GET /users (admin only): list all users with optional search + pagination
-*/
-async function adminList(req, res) {
+const getUsers = async (req, res, next) => {
   try {
     const search = req.query.search || null;
-    const limit = parseInt(req.query.limit, 10) || 20;
-    const offset = parseInt(req.query.offset, 10) || 0;
+    // Pagination: limit - users per page, offset - how many users to skip;
+    const limit = Math.max(Number(req.query.limit) || 20, 1);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
 
-    const [users, total] = await Promise.all([
-      User.list({ search, limit, offset }),
-      User.count({ search }),
-    ]);
+    const users = await User.list({ search, limit, offset });
+    const total = await User.count(search);
 
     res.json({ users, total, limit, offset });
-  } catch (err) {
-    console.error('Error in adminList:', err);
-    res.status(500).json({ error: 'Failed to list users' });
+  } catch (error) {
+    next(error);
   }
-}
+};
 
 module.exports = {
-  getProfile,
-  getById,
-  updateProfile,
-  deleteById,
-  adminList,
+  getMyProfile,
+  updateMyProfile,
+  getUsers,
 };
