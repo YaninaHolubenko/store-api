@@ -1,5 +1,6 @@
+import isEmail from "validator/lib/isEmail";
+
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*_])[A-Za-z\d!@#$%^&*_]+$/;
 
 // Same rules and texts as the server (validators/auth.js and validators/user.js);
@@ -14,7 +15,7 @@ const checkUsername = (username) => {
 };
 
 const checkEmail = (email) => {
-  if (!EMAIL_PATTERN.test(email)) {
+  if (!isEmail(email)) {
     return "Please enter a valid email";
   }
   return "";

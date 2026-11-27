@@ -9,12 +9,20 @@ const orderIdRule = [
 const updateStatusRules = [
   ...orderIdRule,
   body("status")
+    .isString()
+    .withMessage(`Status must be one of: ${ORDER_STATUSES.join(", ")}`)
+    .bail()
     .isIn(ORDER_STATUSES)
     .withMessage(`Status must be one of: ${ORDER_STATUSES.join(", ")}`),
 ];
 
 const completeOrderRules = [
-  body("paymentIntentId").notEmpty().withMessage("paymentIntentId is required"),
+  body("paymentIntentId")
+    .isString()
+    .withMessage("paymentIntentId is required")
+    .bail()
+    .notEmpty()
+    .withMessage("paymentIntentId is required"),
 ];
 
 module.exports = {

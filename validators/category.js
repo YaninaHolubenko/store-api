@@ -6,6 +6,9 @@ const categoryIdRule = [
 
 const categoryNameRule = [
   body("name")
+    .isString()
+    .withMessage("Category name is required")
+    .bail()
     .trim()
     .notEmpty()
     .withMessage("Category name is required")
